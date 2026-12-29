@@ -878,12 +878,12 @@ html body #main-menu-btn.main-menu-home span,html body .main-menu-panel .page-ta
 .mfitem .ico{width:26px;height:26px;flex:0 0 26px;background-repeat:no-repeat;background-image:var(--sprite-map);background-size:312px 260px;image-rendering:auto}
 .mfitem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700}
 .mfitem .ct{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
-.mapmain{display:flex;flex-direction:column;min-width:0;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0b1220}
+.mapmain{display:flex;flex-direction:column;min-width:0;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:transparent}
 .maptools{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 .maptools b{font-size:15px}
 .mspace{flex:1}
 .maptools button{min-width:40px;min-height:36px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;font-weight:800}
-#map-viewport{touch-action:none;position:relative;flex:1;overflow:hidden;cursor:grab;background:#0b1220}
+#map-viewport{touch-action:none;position:relative;flex:1;overflow:hidden;cursor:grab;background:transparent}
 #map-stage{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 #map-img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}
 #map-labels{position:absolute;inset:0}#map-canvas{position:absolute;left:0;top:0;pointer-events:none}
@@ -943,6 +943,8 @@ var HOME_VALLEY="data:image/webp;base64,UklGRmaXAgBXRUJQVlA4IFqXAgAQxQ2dASqNBY0F
 
  var vp,stage,imgEl,labels;
  function apply(){
+  var cw=vp.clientWidth,ch=vp.clientHeight,w=mapSize*scale;
+  if(cw&&ch){scale=Math.max(scale,minScale());w=mapSize*scale;tx=w<=cw?(cw-w)/2:Math.min(0,Math.max(cw-w,tx));ty=w<=ch?(ch-w)/2:Math.min(0,Math.max(ch-w,ty))}
   stage.style.transform="translate("+tx+"px,"+ty+"px) scale("+scale+")";
   stage.style.width=mapSize+"px";stage.style.height=mapSize+"px";
   $("map-zoom-out").textContent="−";
@@ -953,9 +955,10 @@ var HOME_VALLEY="data:image/webp;base64,UklGRmaXAgBXRUJQVlA4IFqXAgAQxQ2dASqNBY0F
   var p=worldToPx(wx,wy),vw=vp.clientWidth,vh=vp.clientHeight;
   tx=vw/2-p[0]*scale;ty=vh/2-p[1]*scale;apply();
  }
+ function minScale(){return Math.max(vp.clientWidth,vp.clientHeight)/mapSize}
  function fitAll(){var vw=vp.clientWidth,vh=vp.clientHeight;
   if(!vw||!vh){scale=.28;tx=ty=0;apply();return}
-  var s=Math.min(vw,mapSize)/mapSize*0.96;scale=s;tx=(vw-mapSize*s)/2;ty=(vh-mapSize*s)/2;apply()}
+  var s=Math.max(vw,vh)/mapSize;scale=s;tx=(vw-mapSize*s)/2;ty=(vh-mapSize*s)/2;apply()}
  /* 切到地圖分頁時重新對位（隱藏時量不到尺寸） */
  [].forEach.call(document.querySelectorAll('[data-page="map"]'),function(b){
   b.addEventListener("click",function(){if(!mapInited){mapInited=true;setRegion(region)}setTimeout(function(){mapSize=(imgEl&&imgEl.naturalWidth)||mapSize;fitAll();drawMarkers()},60)});
@@ -1098,12 +1101,14 @@ var HOME_VALLEY="data:image/webp;base64,UklGRmaXAgBXRUJQVlA4IFqXAgAQxQ2dASqNBY0F
  $("map-places").addEventListener("click",function(e){var b=e.target.closest?e.target.closest("[data-p]"):null;if(!b)return;var p=(MPLACES[region]||[]).filter(function(z){return z[0]===b.dataset.p})[0];if(!p)return;var wx=(p[1]*mapSize)/(mapSize/8192)-4096,wy=4096-(p[2]*mapSize)/(mapSize/8192);centerOn(wx,wy,Math.max(scale,.62))});
  var mapSearchT=null;$("map-search").oninput=function(){clearTimeout(mapSearchT);mapSearchT=setTimeout(function(){renderPlaces();renderFilters();renderKibos()},150)};
  $("map-zoom-in").onclick=function(){scale=Math.min(3,scale*1.25);apply()};
- $("map-zoom-out").onclick=function(){scale=Math.max(.12,scale/1.25);apply()};
+ $("map-zoom-out").onclick=function(){scale=Math.max(minScale(),scale/1.25);apply()};
  $("map-reset").onclick=function(){fitAll();drawMarkers()};
  var pts=new Map(),pinch=0;
-  function zoomAt(cx,cy,f){var box=vp.getBoundingClientRect(),x=cx-box.left,y=cy-box.top,n=Math.max(.12,Math.min(3,scale*f)),k=n/scale;tx=x-(x-tx)*k;ty=y-(y-ty)*k;scale=n;apply()}
+  function zoomAt(cx,cy,f){var box=vp.getBoundingClientRect(),x=cx-box.left,y=cy-box.top,n=Math.max(minScale(),Math.min(3,scale*f)),k=n/scale;tx=x-(x-tx)*k;ty=y-(y-ty)*k;scale=n;apply()}
   function two(){var a=Array.from(pts.values());return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}}
   function startDrag(p){drag={x:p.x,y:p.y,ox:tx,oy:ty}}
+  if(window.ResizeObserver)new ResizeObserver(function(){if(vp.clientWidth)apply()}).observe(vp);
+  ["dragstart","selectstart"].forEach(function(n){vp.addEventListener(n,function(e){e.preventDefault()})});
   vp.addEventListener("pointerdown",function(e){var p={x:e.clientX,y:e.clientY};pts.set(e.pointerId,p);vp.setPointerCapture(e.pointerId);vp.style.cursor="grabbing";
     if(pts.size===1)startDrag(p);else{drag=null;if(pts.size===2)pinch=two()}});
  var moveRaf=0,lastMove=null;
@@ -3986,5 +3991,5 @@ html body #theme-menu.theme-menu{left:min(224px,calc(100vw - 218px));bottom:24px
   if(p)new MutationObserver(fit).observe(p,{attributes:true,attributeFilter:["hidden"]});
 })();
 </script>
-<div id="reset-countdown" style="position:fixed;right:12px;top:72px;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:9999;background:transparent;color:inherit;padding:10px 14px;border-radius:12px;font-size:14px;font-family:inherit;line-height:1.6;">每日倒數 <b id="cd-daily">--</b>　每週倒數 <b id="cd-weekly">--</b></div><script>(function(){function fmt(ms){var s=Math.floor(ms/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;return (d?d+"天 ":"")+String(h).padStart(2,"0")+"時"+String(m).padStart(2,"0")+"分"+String(x).padStart(2,"0")+"秒"}function tick(){var now=new Date(),tz=new Date(now.toLocaleString("en-US",{timeZone:"Asia/Taipei"}));var daily=new Date(tz);daily.setHours(4,0,0,0);if(daily<=tz)daily.setDate(daily.getDate()+1);var weekly=new Date(tz);weekly.setHours(4,0,0,0);while(weekly.getDay()!==1||weekly<=tz)weekly.setDate(weekly.getDate()+1);var a=fmt(daily-tz),b=fmt(weekly-tz),e1=document.getElementById("cd-daily"),e2=document.getElementById("cd-weekly");if(e1.textContent!==a)e1.textContent=a;if(e2.textContent!==b)e2.textContent=b}tick();setInterval(function(){tick();var el=document.getElementById("reset-countdown");var home=document.querySelector(".home-logo");el.style.display=(home&&home.offsetParent!==null)?"none":"block"},1000)})();</script></body>
+<style>body:has(#page-overview:not([hidden])) #reset-countdown,body:has(#page-map:not([hidden])) #reset-countdown{display:none!important}</style><style>#map-viewport,#map-viewport *{-webkit-user-select:none;user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none}</style><div id="reset-countdown" style="position:fixed;right:12px;top:120px;z-index:1;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:9999;background:transparent;color:inherit;padding:10px 14px;border-radius:12px;font-size:14px;font-family:inherit;line-height:1.6;">每日倒數 <b id="cd-daily">--</b>　每週倒數 <b id="cd-weekly">--</b></div><script>(function(){function fmt(ms){var s=Math.floor(ms/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;return (d?d+"天 ":"")+String(h).padStart(2,"0")+"時"+String(m).padStart(2,"0")+"分"+String(x).padStart(2,"0")+"秒"}function tick(){var now=new Date(),tz=new Date(now.toLocaleString("en-US",{timeZone:"Asia/Taipei"}));var daily=new Date(tz);daily.setHours(4,0,0,0);if(daily<=tz)daily.setDate(daily.getDate()+1);var weekly=new Date(tz);weekly.setHours(4,0,0,0);while(weekly.getDay()!==1||weekly<=tz)weekly.setDate(weekly.getDate()+1);var a=fmt(daily-tz),b=fmt(weekly-tz),e1=document.getElementById("cd-daily"),e2=document.getElementById("cd-weekly");if(e1.textContent!==a)e1.textContent=a;if(e2.textContent!==b)e2.textContent=b}tick();setInterval(function(){tick();var el=document.getElementById("reset-countdown");var home=document.querySelector(".home-logo");el.style.display=(home&&home.offsetParent!==null)?"none":"block"},1000)})();</script><script>setInterval(function(){var c=document.getElementById("reset-countdown");if(!c)return;var m=document.getElementById("page-map");var home=document.getElementById("page-overview");var vis=(m&&!m.hidden)||(home&&!home.hidden)&&getComputedStyle(m).display!=="none";c.style.display=vis?"none":"";},300);</script><script>document.addEventListener("input",function(e){if(e.target&&e.target.tagName==="INPUT"){var v=e.target.value;var map={"岩":"巖","卫":"衛","灵":"靈","龙":"龍","凤":"鳳","龟":"龜","兽":"獸","鸟":"鳥","鱼":"魚","虫":"蟲","叶":"葉","树":"樹","花":"花","风":"風","云":"雲","电":"電","火":"火","冰":"冰","雪":"雪","月":"月","星":"星","光":"光","暗":"暗","圣":"聖","魔":"魔","剑":"劍","枪":"槍","弓":"弓","盾":"盾","甲":"甲","战":"戰","斗":"鬥","骑士":"騎士","师":"師","猎":"獵","盗":"盜","刺":"刺","客":"客"};var n=v;for(var k in map)n=n.split(k).join(map[k]);if(n!==v){e.target.value=n;e.target.dispatchEvent(new Event("input",{bubbles:true}))}}},true);</script></body>
 </html>
